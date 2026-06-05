@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ape Syndicate Whitelist Parser</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background-color: #1e293b;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        h2 {
+            color: #38bdf8;
+            margin-top: 0;
+            border-bottom: 2px solid #334155;
+            padding-bottom: 10px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        input[type="file"] {
+            background-color: #334155;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            color: #f8fafc;
+            width: 100%;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+        .btn-container {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        button {
+            background-color: #0284c7;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 15px;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        button:hover {
+            background-color: #0369a1;
+        }
+        button.secondary {
+            background-color: #22c55e;
+        }
+        button.secondary:hover {
+            background-color: #16a34a;
+        }
+        textarea {
+            width: 100%;
+            height: 250px;
+            background-color: #0f172a;
+            color: #38bdf8;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            box-sizing: border-box;
+            resize: vertical;
+        }
+        .status {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #22c55e;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Ape Syndicate Whitelist Parser</h2>
+    
+    <div class="input-group">
+        <label for="csvFile">Upload Whitelist CSV File</label>
+        <input type="file" id="csvFile" accept=".csv">
+    </div>
+
+    <div class="btn-container">
+        <button id="processBtn">Process CSV Data</button>
+        <button id="copyBtn" class="secondary">Copy Array to Clipboard</button>
+    </div>
+
+    <div class="input-group">
+        <label for="outputArea">Formatted Output Array (Ready for Contract)</label>
+        <textarea id="outputArea" readonly placeholder="Your formatted contract array will appear here..."></textarea>
+    </div>
+    
+    <div id="statusMessage" class="status"></div>
+</div>
+
+<script>
+    document.getElementById('processBtn').addEventListener('click', function() {
+        const fileInput = document.getElementById('csvFile');
+        const outputArea = document.getElementById('outputArea');
+        const statusMessage = document.getElementById('statusMessage');
+        
+        if (!fileInput.files || fileInput.files.length === 0) {
+            alert('Please select a valid CSV file first.');
+            return;
+        }
+
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            const text = e.target.result;
+            const lines = text.split(/\r?\n/);
+            const addressArray = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+
+                const columns = line.split(',');
+                for (let j = 0; j < columns.length; j++) {
+                    const cell = columns[j].trim();
+                    if (cell.startsWith('0x') && cell.length === 42) {
+                        addressArray.push(cell);
+                    }
+                }
+            }
+
+            if (addressArray.length === 0) {
+                outputArea.value = "";
+                statusMessage.style.color = "#ef4444";
+                statusMessage.textContent = "No valid Ethereum addresses found in the uploaded file.";
+                return;
+            }
+
+            const jsonOutput = JSON.stringify(addressArray);
+            outputArea.value = jsonOutput;
+            statusMessage.style.color = "#22c55e";
+            statusMessage.textContent = "Successfully parsed " + addressArray.length + " addresses into smart contract format!";
+        };
+
+        reader.readAsText(file);
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', function() {
+        const outputArea = document.getElementById('outputArea');
+        const statusMessage = document.getElementById('statusMessage');
+
+        if (!outputArea.value) {
+            alert('There is no data to copy. Process a CSV file first.');
+            return;
+        }
+
+        outputArea.select();
+        outputArea.setSelectionRange(0, 99999);
+        navigator.clipboard.writeText(outputArea.value);
+
+        const currentText = statusMessage.textContent;
+        statusMessage.textContent = "Copied to clipboard successfully!";
+        setTimeout(function() {
+            statusMessage.textContent = currentText;
+        }, 3000);
+    });
+</script>
+
+</body>
+</html>
