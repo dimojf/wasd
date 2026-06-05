@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ape Syndicate Whitelist Parser</title>
+    <title>Ape Syndicate Whitelist Filter Station</title>
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -85,18 +85,31 @@
             box-sizing: border-box;
             resize: vertical;
         }
-        .status {
-            margin-top: 10px;
+        .status-container {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 6px;
+            background-color: #0f172a;
+            border: 1px solid #334155;
             font-size: 14px;
-            color: #22c55e;
-            font-weight: bold;
         }
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+        .metric-row:last-child {
+            margin-bottom: 0;
+        }
+        .text-success { color: #22c55e; font-weight: bold; }
+        .text-danger { color: #ef4444; font-weight: bold; }
+        .text-warning { color: #f59e0b; font-weight: bold; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>Ape Syndicate Whitelist Parser</h2>
+    <h2>Ape Syndicate Whitelist Filter Station</h2>
     
     <div class="input-group">
         <label for="csvFile">Upload Whitelist CSV File</label>
@@ -104,23 +117,40 @@
     </div>
 
     <div class="btn-container">
-        <button id="processBtn">Process CSV Data</button>
-        <button id="copyBtn" class="secondary">Copy Array to Clipboard</button>
+        <button id="processBtn">Filter and Process CSV</button>
+        <button id="copyBtn" class="secondary">Copy Clean Array</button>
     </div>
 
     <div class="input-group">
-        <label for="outputArea">Formatted Output Array (Ready for Contract)</label>
-        <textarea id="outputArea" readonly placeholder="Your formatted contract array will appear here..."></textarea>
+        <label for="outputArea">Cleaned & Formatted Output Array (Strictly Validated)</label>
+        <textarea id="outputArea" readonly placeholder="The secure, filtered contract array will appear here..."></textarea>
     </div>
     
-    <div id="statusMessage" class="status"></div>
+    <div class="status-container" id="statusBox" style="display: none;">
+        <div class="metric-row">
+            <span>Valid Unique Addresses Saved:</span>
+            <span id="validCount" class="text-success">0</span>
+        </div>
+        <div class="metric-row">
+            <span>Invalid/Malformed Rejected:</span>
+            <span id="invalidCount" class="text-danger">0</span>
+        </div>
+        <div class="metric-row">
+            <span>Duplicate Lines Skipped:</span>
+            <span id="duplicateCount" class="text-warning">0</span>
+        </div>
+    </div>
 </div>
 
 <script>
     document.getElementById('processBtn').addEventListener('click', function() {
         const fileInput = document.getElementById('csvFile');
         const outputArea = document.getElementById('outputArea');
-        const statusMessage = document.getElementById('statusMessage');
+        const statusBox = document.getElementById('statusBox');
+        
+        const validCountLabel = document.getElementById('validCount');
+        const invalidCountLabel = document.getElementById('invalidCount');
+        const duplicateCountLabel = document.getElementById('duplicateCount');
         
         if (!fileInput.files || fileInput.files.length === 0) {
             alert('Please select a valid CSV file first.');
@@ -133,7 +163,14 @@
         reader.onload = function(e) {
             const text = e.target.result;
             const lines = text.split(/\r?\n/);
-            const addressArray = [];
+            
+            const uniqueValidAddresses = new Set();
+            let invalidCounter = 0;
+            let duplicateCounter = 0;
+
+            // Cryptographic Standard Regular Expression for Ethereum Address
+            // Checks for: Exactly 40 Hex characters after '0x' case-insensitive
+            const ethAddressRegex = /^0x[a-fA-F0-9]{40}$/;
 
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i].trim();
@@ -142,23 +179,48 @@
                 const columns = line.split(',');
                 for (let j = 0; j < columns.length; j++) {
                     const cell = columns[j].trim();
-                    if (cell.startsWith('0x') && cell.length === 42) {
-                        addressArray.push(cell);
+                    if (!cell) continue;
+
+                    // Strict Crypto Validation Pipeline
+                    if (ethAddressRegex.test(cell)) {
+                        // Standardize to lowercase to prevent checksum mismatches in duplication detection
+                        const optimizedAddress = cell.toLowerCase();
+                        
+                        if (uniqueValidAddresses.has(optimizedAddress)) {
+                            duplicateCounter++;
+                        } else {
+                            uniqueValidAddresses.add(optimizedAddress);
+                        }
+                    } else {
+                        // If it looks like an attempt at an address but fails criteria, or is bad data
+                        if (cell.startsWith('0x') || cell.length > 30) {
+                            invalidCounter++;
+                        }
                     }
                 }
             }
 
-            if (addressArray.length === 0) {
+            // Convert set back to standard array format
+            const outputAddressArray = Array.from(uniqueValidAddresses);
+
+            if (outputAddressArray.length === 0) {
                 outputArea.value = "";
-                statusMessage.style.color = "#ef4444";
-                statusMessage.textContent = "No valid Ethereum addresses found in the uploaded file.";
+                validCountLabel.textContent = "0";
+                invalidCountLabel.textContent = invalidCounter;
+                duplicateCountLabel.textContent = duplicateCounter;
+                statusBox.style.display = "block";
+                alert('Parsing finished. Zero valid Ethereum addresses survived the verification filters.');
                 return;
             }
 
-            const jsonOutput = JSON.stringify(addressArray);
-            outputArea.value = jsonOutput;
-            statusMessage.style.color = "#22c55e";
-            statusMessage.textContent = "Successfully parsed " + addressArray.length + " addresses into smart contract format!";
+            // Format as a valid JSON Array structure ready for contract scripts or multi-send dashboards
+            outputArea.value = JSON.stringify(outputAddressArray);
+            
+            // Render Live Execution Report Counters
+            validCountLabel.textContent = outputAddressArray.length;
+            invalidCountLabel.textContent = invalidCounter;
+            duplicateCountLabel.textContent = duplicateCounter;
+            statusBox.style.display = "block";
         };
 
         reader.readAsText(file);
@@ -166,10 +228,9 @@
 
     document.getElementById('copyBtn').addEventListener('click', function() {
         const outputArea = document.getElementById('outputArea');
-        const statusMessage = document.getElementById('statusMessage');
 
         if (!outputArea.value) {
-            alert('There is no data to copy. Process a CSV file first.');
+            alert('There is no validated data to copy. Please process a CSV file first.');
             return;
         }
 
@@ -177,11 +238,7 @@
         outputArea.setSelectionRange(0, 99999);
         navigator.clipboard.writeText(outputArea.value);
 
-        const currentText = statusMessage.textContent;
-        statusMessage.textContent = "Copied to clipboard successfully!";
-        setTimeout(function() {
-            statusMessage.textContent = currentText;
-        }, 3000);
+        alert('Cleaned array successfully copied to your clipboard!');
     });
 </script>
 
